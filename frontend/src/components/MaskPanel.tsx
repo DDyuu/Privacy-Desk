@@ -17,8 +17,8 @@ const ACTION_OPTIONS: Array<{ value: Action; label: string }> = [
 ];
 
 const ACTION_HINT: Record<Action, string> = {
-  mask: "保留前 N 位与保留后 N 位，其余字符替换为 *",
-  replace: "替换为 [类型名称_序号] 占位符，相同内容全文一致",
+  mask: "保留前 N 位与保留后 N 位，其余字符替换：不含中文用 *，含中文用 █",
+  replace: "按字段是否含中文用等长 * 或 █ 覆盖；中文姓名保留姓氏",
   fuzz: "按类型规则做模糊化，保留大致形态",
   encrypt: "加密后生成 ENC:... token，可用主密钥解开",
 };

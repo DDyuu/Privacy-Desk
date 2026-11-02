@@ -20,6 +20,11 @@ def test_mask_value_keeps_edges():
     assert mask_value("abc", 0, 0) == "***"
 
 
+def test_mask_value_uses_blocks_for_chinese():
+    assert mask_value("北京市朝阳区", 0, 0) == "██████"
+    assert mask_value("北京市朝阳区", 0, 2) == "████阳区"
+
+
 def test_replace_value():
     assert replace_value("张三", "[姓名_1]") == "[姓名_1]"
 
@@ -67,11 +72,25 @@ def test_engine_keeps_compound_surname():
     assert result.masked_text == "欧阳某来了"
 
 
-def test_engine_falls_back_to_placeholder_for_non_chinese_name():
+def test_engine_falls_back_to_ascii_mask_for_non_chinese_name():
     span = Span(0, 4, "NAME_CN", "John", 0.9, "llm", "medium")
     engine = MaskEngine(b"k" * 32, registry(), {"NAME_CN": {"action": "replace"}})
     result = engine.apply("John来了", [span])
-    assert result.masked_text == "[姓名_1]来了"
+    assert result.masked_text == "****来了"
+
+
+def test_engine_replaces_ascii_suspected_with_asterisks():
+    span = Span(4, 14, "SUSPECTED", "2026/10/26", 0.8, "llm", "low")
+    engine = MaskEngine(b"k" * 32, registry(), {"SUSPECTED": {"action": "replace"}})
+    result = engine.apply("出生日期2026/10/26", [span])
+    assert result.masked_text == "出生日期**********"
+
+
+def test_engine_replaces_chinese_suspected_with_blocks():
+    span = Span(4, 8, "SUSPECTED", "内部资料", 0.8, "llm", "low")
+    engine = MaskEngine(b"k" * 32, registry(), {"SUSPECTED": {"action": "replace"}})
+    result = engine.apply("疑似内容内部资料", [span])
+    assert result.masked_text == "疑似内容████"
 
 
 def test_engine_applies_default_mask_to_phone():

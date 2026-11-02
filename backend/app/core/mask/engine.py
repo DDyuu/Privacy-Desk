@@ -10,6 +10,7 @@ from app.core.mask.operators import (
     encrypt_value,
     fuzz_value,
     is_chinese_name,
+    mask_marker,
     mask_value,
     name_surname,
 )
@@ -71,7 +72,6 @@ class MaskEngine:
             # 原文可能已变化，偏移或文本对不上时拒绝执行，避免改错位置
             if not (0 <= span.start <= span.end <= len(text)) or text[span.start:span.end] != span.text:
                 raise ValueError("识别结果与原文不一致，无法脱敏")
-        counters: dict[str, int] = {}
         # 姓名按姓氏独立编号：张某1、张某2、李某1，同姓名复用同一编号
         surname_counters: dict[str, int] = {}
         mapping: dict[tuple[str, str], str] = {}
@@ -96,11 +96,8 @@ class MaskEngine:
                         mapping[key] = f"{surname}某" if count == 0 else f"{surname}某{count + 1}"
                         surname_counters[surname] = count + 1
                     else:
-                        # 其他类型（含非中文姓名）仍用 [类型_序号] 占位符
-                        count = counters.get(span.type_code, 0) + 1
-                        counters[span.type_code] = count
-                        label = self._registry.get(span.type_code).name
-                        mapping[key] = f"[{label}_{count}]"
+                        # 其他类型（含非中文姓名）按字段是否含中文选择掩码字符，等长覆盖
+                        mapping[key] = mask_marker(span.text) * len(span.text)
                 replacement = mapping[key]
             elif action == "fuzz":
                 replacement = fuzz_value(span.text, span.type_code)

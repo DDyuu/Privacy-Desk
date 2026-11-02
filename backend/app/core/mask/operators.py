@@ -12,10 +12,11 @@ COMPOUND_SURNAMES = (
     "南宫", "西门", "呼延", "第五", "鲜于", "百里", "东郭", "梁丘", "左丘", "微生",
 )
 _CHINESE_NAME = re.compile(r"^[\u4e00-\u9fa5]{2,}$")
+_CHINESE = re.compile(r"[\u4e00-\u9fa5]")
 
 
 def is_chinese_name(value: str) -> bool:
-    """只把纯中文、两字以上的片段当作姓名，英文名等回退到占位符。"""
+    """只把纯中文、两字以上的片段当作姓名，英文名等回退到区块遮蔽。"""
     return bool(_CHINESE_NAME.match(value))
 
 
@@ -26,14 +27,20 @@ def name_surname(value: str) -> str:
     return value[:1]
 
 
+def mask_marker(value: str) -> str:
+    """含中文字段用全角区块，不含中文字段用半角星号，避免混排时字宽突兀。"""
+    return "█" if _CHINESE.search(value) else "*"
+
+
 def mask_value(value: str, keep_prefix: int = 0, keep_suffix: int = 0) -> str:
+    marker = mask_marker(value)
     if len(value) <= keep_prefix + keep_suffix:
         # 保留位已覆盖整串时退化为全遮蔽，避免原文被完整留下
-        return "*" * len(value)
+        return marker * len(value)
     head = value[:keep_prefix]
     # keep_suffix=0 时 value[-0:] 会取到整串，必须显式判空
     tail = value[len(value) - keep_suffix:] if keep_suffix else ""
-    return head + "*" * (len(value) - keep_prefix - keep_suffix) + tail
+    return head + marker * (len(value) - keep_prefix - keep_suffix) + tail
 
 
 def replace_value(value: str, token: str) -> str:
