@@ -6,9 +6,11 @@ from app.core.ingest.docx_loader import load_docx
 from app.core.ingest.model import DocumentModel
 from app.core.ingest.pdf_loader import load_pdf
 from app.core.ingest.text_loader import load_text
-from app.core.ingest.writer import write_docx, write_pdf, write_text
+from app.core.ingest.writer import write_docx, write_pdf, write_text, write_xlsx
+from app.core.ingest.xlsx_loader import load_xlsx
 
 TEXT_EXTS = {"txt", "md", "log", "py", "java", "js", "ts", "json", "csv", "eml"}
+XLSX_EXTS = {"xlsx", "xlsm"}
 
 
 def load_document(path: Path, ext: str) -> DocumentModel:
@@ -18,6 +20,8 @@ def load_document(path: Path, ext: str) -> DocumentModel:
         return load_docx(Path(path))
     if ext == "pdf":
         return load_pdf(Path(path))
+    if ext in XLSX_EXTS:
+        return load_xlsx(Path(path))
     if ext in TEXT_EXTS:
         return load_text(Path(path))
     raise ValueError(f"暂不支持的格式：{ext}")
@@ -37,6 +41,9 @@ def export_document(
     if ext == "pdf":
         # PDF 没有可原地改写的段落对象，只能按脱敏后文本整篇重建
         write_pdf(masked_text, Path(out_path))
+        return
+    if ext in XLSX_EXTS:
+        write_xlsx(model, masked_text, Path(out_path), applied)
         return
     if ext in TEXT_EXTS:
         write_text(model, masked_text, Path(out_path))

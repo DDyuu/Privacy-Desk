@@ -83,6 +83,28 @@ def write_docx(
     document.save(str(out_path))
 
 
+def write_xlsx(
+    model: DocumentModel,
+    masked_text: str,
+    out_path: Path,
+    applied: list[dict] | None = None,
+) -> None:
+    """在原工作簿上按单元格写回脱敏文本，保留样式、合并与宏。"""
+    if applied is None and len(masked_text) != len(model.text):
+        raise ValueError("变长脱敏导出必须提供 applied 偏移映射")
+    workbook = model.meta["xlsx"]
+    replacements = applied or []
+    for block in model.blocks:
+        start = map_offset(block.start, replacements)
+        end = map_offset(block.end, replacements)
+        new_text = masked_text[start:end]
+        if new_text == block.text:
+            continue
+        sheet_title, coordinate = block.ref
+        workbook[sheet_title][coordinate].value = new_text
+    workbook.save(str(out_path))
+
+
 def write_pdf(masked_text: str, out_path: Path) -> None:
     # PDF 没有可原地编辑的段落对象，这里放弃原版面，按行重建一份新 PDF；
     # reportlab 的 Paragraph 会解析迷你 HTML，故先转义 & < > 防止文本被当作标签。

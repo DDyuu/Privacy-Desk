@@ -24,9 +24,10 @@ from app.core.security import crypto
 if TYPE_CHECKING:
     from app.context import AppContext
 
-# 白名单只收能解析成纯文本或可转 docx 的格式，避免二进制/压缩包流入解析器
+# 白名单只收能解析成纯文本、可原位写回 docx / xlsx 的格式，避免二进制/压缩包流入解析器
 ALLOWED_EXTS = {
-    "txt", "md", "log", "py", "java", "js", "ts", "json", "csv", "eml", "docx", "pdf", "doc",
+    "txt", "md", "log", "py", "java", "js", "ts", "json", "csv", "eml",
+    "docx", "pdf", "doc", "xlsx", "xlsm",
 }
 
 # 报告要留档模型原始返回，但长文档可能上百次调用，这里限制单块、整篇与调用条数

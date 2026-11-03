@@ -242,6 +242,54 @@ def test_delete_single_document(unlocked_client):
     assert client.delete(f"/api/v1/documents/{first}").status_code == 404
 
 
+def test_xlsx_upload_mask_and_export(unlocked_client):
+    from io import BytesIO
+
+    from openpyxl import Workbook, load_workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet["A1"] = "姓名"
+    sheet["B1"] = "电话"
+    sheet["A2"] = "张三"
+    sheet["B2"] = "电话13800138000"
+    buffer = BytesIO()
+    workbook.save(buffer)
+
+    upload = unlocked_client.post(
+        "/api/v1/documents",
+        files={
+            "file": (
+                "contacts.xlsx",
+                buffer.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert upload.status_code == 200
+    doc_id = upload.json()["id"]
+    detected = unlocked_client.post(
+        f"/api/v1/documents/{doc_id}/detect", json={"use_llm": False}
+    )
+    assert detected.status_code == 200
+    assert any(item["type_code"] == "PHONE_CN" for item in detected.json()["spans"])
+
+    masked = unlocked_client.post(
+        f"/api/v1/documents/{doc_id}/mask",
+        json={"actions": {"PHONE_CN": {"action": "mask"}}, "verify": True},
+    )
+    assert masked.status_code == 200
+    assert "13800138000" not in masked.json()["masked_text"]
+
+    exported = unlocked_client.get(
+        f"/api/v1/documents/{doc_id}/export", params={"kind": "masked", "fmt": "xlsx"}
+    )
+    assert exported.status_code == 200
+    reloaded = load_workbook(BytesIO(exported.content))
+    assert reloaded["Sheet"]["A2"].value == "张三"
+    assert "13800138000" not in str(reloaded["Sheet"]["B2"].value)
+
+
 def test_document_limit_rejects_upload(tmp_path):
     app = create_app(Settings(data_dir=tmp_path, llm_api_key=None, max_docs=1))
     client = TestClient(app)

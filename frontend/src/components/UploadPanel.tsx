@@ -6,7 +6,7 @@ import { api, errorText } from "../api/client";
 import type { DocumentMeta } from "../types";
 
 /** 与后端 ALLOWED_EXTS 保持一致 */
-const ACCEPT = ".txt,.md,.log,.py,.java,.js,.ts,.json,.csv,.eml,.docx,.pdf,.doc";
+const ACCEPT = ".txt,.md,.log,.py,.java,.js,.ts,.json,.csv,.eml,.docx,.pdf,.doc,.xlsx,.xlsm";
 
 interface UploadPanelProps {
   onUploaded: (doc: DocumentMeta) => void;
@@ -46,7 +46,7 @@ export default function UploadPanel({ onUploaded }: UploadPanelProps) {
         <InboxOutlined />
       </p>
       <p className="ant-upload-text">{uploading ? "正在上传…" : "点击或拖拽文件到此处"}</p>
-      <p className="ant-upload-hint">支持 txt / md / log / 代码 / json / csv / eml / docx / pdf / doc</p>
+      <p className="ant-upload-hint">支持 txt / md / log / 代码 / json / csv / eml / docx / pdf / doc / xlsx / xlsm</p>
     </Upload.Dragger>
   );
 }
