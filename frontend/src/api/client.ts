@@ -224,12 +224,28 @@ export const api = {
     },
   },
   batches: {
-    create: (files: File[]) => {
+    create: (files: File[], action = "default") => {
       const form = new FormData();
       files.forEach((file) => form.append("files", file));
+      form.append("action", action);
       return request<{ id: string; total: number }>("/batches", { method: "POST", body: form });
     },
     get: (id: string) => request<BatchStatus>(`/batches/${id}`),
+    downloadZip: async (id: string) => {
+      const response = await fetch(`${API_BASE}/api/v1/batches/${id}/export`, {
+        headers: headers(false),
+      });
+      if (!response.ok) {
+        let detail = response.statusText;
+        try {
+          detail = normalizeDetail((await response.json()).detail, detail);
+        } catch {
+          /* 非 JSON 错误体 */
+        }
+        throw new ApiError(response.status, detail);
+      }
+      return await response.blob();
+    },
   },
 };
 

@@ -443,14 +443,18 @@ def verify_document(ctx: "AppContext", doc_id: str) -> dict:
 
 
 def process_batch(
-    ctx: "AppContext", batch_id: str, item_ids: list[str], items: list[tuple[str, bytes]]
+    ctx: "AppContext",
+    batch_id: str,
+    item_ids: list[str],
+    items: list[tuple[str, bytes]],
+    actions: dict[str, dict] | None = None,
 ) -> None:
     def run_one(item_id: str, item: tuple[str, bytes]) -> None:
         filename, raw = item
         try:
             doc_id = create_document_from_bytes(ctx, filename, raw)
             detect_document(ctx, doc_id, use_llm=True)
-            mask_document(ctx, doc_id, verify=True)
+            mask_document(ctx, doc_id, actions=actions, verify=True)
             ctx.repo.update_batch_item(item_id, "done", "", doc_id)
         except Exception as exc:
             # 截断错误信息，防止超长堆栈写满批次状态记录

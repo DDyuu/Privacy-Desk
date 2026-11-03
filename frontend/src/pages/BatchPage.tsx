@@ -1,6 +1,6 @@
 // 批量页：多选文件一次性提交，后端排队处理，页面只负责轮询进度并按条目展示结果
 import { useCallback, useEffect, useRef, useState } from "react";
-import { InboxOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { DownloadOutlined, InboxOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import {
   Alert,
   App,
@@ -8,6 +8,7 @@ import {
   Card,
   List,
   Progress,
+  Select,
   Space,
   Table,
   Tag,
@@ -16,11 +17,19 @@ import {
   Upload,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { api, errorText } from "../api/client";
+import { api, errorText, saveBlob } from "../api/client";
 import type { BatchStatus } from "../types";
 
 /** 与后端 ALLOWED_EXTS 保持一致 */
-const ACCEPT = ".txt,.md,.log,.py,.java,.js,.ts,.json,.csv,.eml,.docx,.pdf,.doc";
+const ACCEPT = ".txt,.md,.log,.py,.java,.js,.ts,.json,.csv,.eml,.docx,.pdf,.doc,.xlsx,.xlsm";
+
+const ACTION_OPTIONS = [
+  { value: "default", label: "沿用类型默认" },
+  { value: "mask", label: "全部屏蔽" },
+  { value: "replace", label: "全部替换" },
+  { value: "fuzz", label: "全部模糊化" },
+  { value: "encrypt", label: "全部加密" },
+];
 // 轮询节奏：每 1.5s 拉一次状态；后端返回 done 后不再排下一次，避免无意义请求
 const POLL_INTERVAL = 1500;
 
@@ -53,6 +62,8 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
   const [batchId, setBatchId] = useState<string | null>(null);
   const [batch, setBatch] = useState<BatchStatus | null>(null);
   const [creating, setCreating] = useState(false);
+  const [action, setAction] = useState("default");
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   // 记录已提示过完成的批次，避免重复轮询或重进页面时再次弹成功提示
   const finishedRef = useRef<string | null>(null);
@@ -79,7 +90,7 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
     setBatch(null);
     finishedRef.current = null;
     try {
-      const created = await api.batches.create(files);
+      const created = await api.batches.create(files, action);
       setBatchId(created.id);
       setBatch({ id: created.id, status: "running", total: created.total, done: 0, items: [] });
     } catch (exc) {
@@ -121,7 +132,23 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
     };
   }, [batchId, message]);
 
+  const handleExport = async () => {
+    if (!batchId) return;
+    setExporting(true);
+    try {
+      const blob = await api.batches.downloadZip(batchId);
+      saveBlob(blob, "批量脱敏结果.zip");
+      message.success("批量脱敏文件已打包下载");
+    } catch (exc) {
+      message.error(errorText(exc));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const running = batch !== null && batch.status === "running";
+  const canExport =
+    batch?.status === "done" && batch.items.some((item) => item.status === "done");
   // 文件上传是并发发起的，但后端逐条串行识别与脱敏，所以进度只能按已完成数粗略展示
   const percent =
     batch && batch.total > 0 ? Math.min(100, Math.round((batch.done / batch.total) * 100)) : 0;
@@ -215,7 +242,7 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
           </p>
           <p className="ant-upload-text">点击或拖拽多个文件到此处</p>
           <p className="ant-upload-hint">
-            支持 txt / md / log / 代码 / json / csv / eml / docx / pdf / doc，可一次选择多个文件
+            支持 txt / md / log / 代码 / json / csv / eml / docx / pdf / doc / xlsx / xlsm，可一次选择多个文件
           </p>
         </Upload.Dragger>
 
@@ -258,7 +285,15 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
           </div>
         ) : null}
 
-        <Space style={{ marginTop: 12 }}>
+        <Space style={{ marginTop: 12 }} wrap>
+          <Select
+            size="small"
+            style={{ width: 150 }}
+            value={action}
+            options={ACTION_OPTIONS}
+            disabled={running || creating}
+            onChange={setAction}
+          />
           <Button
             type="primary"
             icon={<ThunderboltOutlined />}
@@ -269,7 +304,7 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
             开始批量处理
           </Button>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            每次批量任务会自动识别并执行默认脱敏
+            批量任务会先自动识别，再按所选动作统一脱敏
           </Typography.Text>
         </Space>
 
@@ -285,7 +320,22 @@ export default function BatchPage({ onOpenDoc }: BatchPageProps) {
       </Card>
 
       {batch ? (
-        <Card size="small" title="处理进度">
+        <Card
+          size="small"
+          title="处理进度"
+          extra={
+            canExport ? (
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                loading={exporting}
+                onClick={() => void handleExport()}
+              >
+                下载 ZIP
+              </Button>
+            ) : null
+          }
+        >
           <Progress
             percent={percent}
             status={batch.status === "done" ? "success" : "active"}
