@@ -115,6 +115,8 @@ export const api = {
     list: () => request<DocumentMeta[]>("/documents"),
     clear: () =>
       request<{ deleted: number }>("/documents", { method: "DELETE" }),
+    remove: (id: string) =>
+      request<{ deleted: string }>(`/documents/${id}`, { method: "DELETE" }),
     get: (id: string) => request<DocumentDetail>(`/documents/${id}`),
     upload: (file: File) => {
       const form = new FormData();

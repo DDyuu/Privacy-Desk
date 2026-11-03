@@ -68,6 +68,17 @@ def clear_documents(ctx: AppContext = Depends(get_context)) -> dict:
     return {"deleted": deleted}
 
 
+@router.delete("/{doc_id}")
+def delete_document(doc_id: str, ctx: AppContext = Depends(get_context)) -> dict:
+    """删除单份文档及其全部派生数据。"""
+    require_unlocked(ctx)
+    deleted = ctx.repo.delete_document(doc_id)
+    if deleted == 0:
+        raise _not_found()
+    ctx.repo.audit("document.delete", {"doc_id": doc_id})
+    return {"deleted": doc_id}
+
+
 @router.get("")
 def list_documents(ctx: AppContext = Depends(get_context)) -> list[dict]:
     require_unlocked(ctx)

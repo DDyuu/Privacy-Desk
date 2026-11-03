@@ -225,6 +225,23 @@ def test_manual_span_rejects_overlap(unlocked_client):
     assert "重叠" in overlap.json()["detail"]
 
 
+def test_delete_single_document(unlocked_client):
+    client = unlocked_client
+    first = client.post(
+        "/api/v1/documents",
+        files={"file": ("a.txt", "电话13800138000".encode("utf-8"), "text/plain")},
+    ).json()["id"]
+    second = client.post(
+        "/api/v1/documents",
+        files={"file": ("b.txt", "普通文本".encode("utf-8"), "text/plain")},
+    ).json()["id"]
+    deleted = client.delete(f"/api/v1/documents/{first}")
+    assert deleted.status_code == 200
+    assert [item["id"] for item in client.get("/api/v1/documents").json()] == [second]
+    assert client.get(f"/api/v1/documents/{first}").status_code == 404
+    assert client.delete(f"/api/v1/documents/{first}").status_code == 404
+
+
 def test_document_limit_rejects_upload(tmp_path):
     app = create_app(Settings(data_dir=tmp_path, llm_api_key=None, max_docs=1))
     client = TestClient(app)

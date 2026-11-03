@@ -1,13 +1,13 @@
-// 文档列表：固定每页 3 条展示历史文档，并提供切换与清空入口。
+// 文档列表：固定每页 3 条展示历史文档，支持搜索、切换、单条删除与清空入口。
 import { useEffect, useMemo, useState } from "react";
-import { DeleteOutlined } from "@ant-design/icons";
+import { DeleteOutlined, SearchOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
   Empty,
+  Input,
   Pagination,
   Popconfirm,
-  Space,
   Spin,
   Tag,
   Tooltip,
@@ -19,6 +19,13 @@ import StatusTag from "./StatusTag";
 /** 文档列表固定每页 3 条，列表区域高度保持不变 */
 const PAGE_SIZE = 3;
 
+const STATUS_LABELS: Record<DocumentMeta["status"], string> = {
+  uploaded: "待识别",
+  detected: "已识别",
+  masked: "已脱敏",
+  verified: "已校验",
+};
+
 interface DocumentListProps {
   documents: DocumentMeta[];
   selectedId: string | null;
@@ -26,6 +33,7 @@ interface DocumentListProps {
   maxDocs?: number;
   clearing?: boolean;
   onClear?: () => void;
+  onDelete?: (doc: DocumentMeta) => void;
   onSelect: (id: string) => void;
 }
 
@@ -48,20 +56,37 @@ export default function DocumentList({
   maxDocs,
   clearing = false,
   onClear,
+  onDelete,
   onSelect,
 }: DocumentListProps) {
   const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
 
+  // 文档数量或搜索词变化后回到第 1 页，防止当前页码超出新的总页数
   useEffect(() => {
-    // 文档数量变化（新增/清空）后回到第 1 页，防止当前页码超出新的总页数
     setPage(1);
-  }, [documents.length]);
+  }, [documents.length, query]);
 
+  // 文档总数有上限，直接在已解密的列表上过滤即可，无需后端搜索接口
+  const filtered = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    if (!keyword) return documents;
+    return documents.filter(
+      (doc) =>
+        doc.name.toLowerCase().includes(keyword) ||
+        doc.ext.toLowerCase().includes(keyword) ||
+        STATUS_LABELS[doc.status].includes(keyword),
+    );
+  }, [documents, query]);
+
+  // 文档状态变化可能让过滤结果变少，页码超出时回落到最后一页
+  const totalPages = Math.max(Math.ceil(filtered.length / PAGE_SIZE), 1);
+  const safePage = Math.min(page, totalPages);
   // 配合 CSS 中 .doc-item 固定 64px 行高，3 条一页让列表区域高度稳定，翻页时不抖动
   const visible = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return documents.slice(start, start + PAGE_SIZE);
-  }, [documents, page]);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
 
   return (
     <Card
@@ -69,7 +94,7 @@ export default function DocumentList({
       className="doc-list-card"
       title="文档列表"
       extra={
-        <Space size={8}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {/* 展示“已存数量 / 后端容量上限”，maxDocs 为空时只显示数量 */}
           <span className="list-count">
             {documents.length}
@@ -85,25 +110,33 @@ export default function DocumentList({
               okButtonProps={{ danger: true }}
               onConfirm={onClear}
             >
-              <Button
-                size="small"
-                icon={<DeleteOutlined />}
-                loading={clearing}
-              >
+              <Button size="small" icon={<DeleteOutlined />} loading={clearing}>
                 清空历史
               </Button>
             </Popconfirm>
           ) : null}
-        </Space>
+        </div>
       }
     >
+      <Input
+        allowClear
+        size="small"
+        prefix={<SearchOutlined />}
+        placeholder="搜索文档名、格式或状态"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        style={{ marginBottom: 8 }}
+      />
       <div className="doc-list">
-        {documents.length === 0 ? (
+        {filtered.length === 0 ? (
           <div className="doc-empty">
             {loading ? (
               <Spin size="small" />
             ) : (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无文档" />
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={query ? "没有匹配的文档" : "暂无文档"}
+              />
             )}
           </div>
         ) : (
@@ -131,17 +164,34 @@ export default function DocumentList({
                   {formatTime(doc.updated_at)}
                 </Typography.Text>
               </div>
+              {onDelete ? (
+                // 阻止冒泡，避免点删除时顺带选中该文档
+                <span className="doc-item-delete" onClick={(event) => event.stopPropagation()}>
+                  <Popconfirm
+                    title="删除该文档？"
+                    description="原文、识别结果、脱敏结果和报告都会被删除。"
+                    okText="删除"
+                    cancelText="取消"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => onDelete(doc)}
+                  >
+                    <Tooltip title="删除该文档">
+                      <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                    </Tooltip>
+                  </Popconfirm>
+                </span>
+              ) : null}
             </div>
           ))
         )}
       </div>
-      {documents.length > PAGE_SIZE ? (
+      {filtered.length > PAGE_SIZE ? (
         <Pagination
           className="doc-pagination"
           size="small"
-          current={page}
+          current={safePage}
           pageSize={PAGE_SIZE}
-          total={documents.length}
+          total={filtered.length}
           showSizeChanger={false}
           onChange={setPage}
         />

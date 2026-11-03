@@ -433,6 +433,7 @@ mark.mask-kept.link-active {
   padding-top: 8px;
 }
 .doc-item {
+  position: relative;
   box-sizing: border-box;
   flex: 0 0 64px;
   height: 64px;
@@ -440,6 +441,18 @@ mark.mask-kept.link-active {
   border: 1px solid transparent;
   border-radius: 8px;
   cursor: pointer;
+}
+/* 删除按钮默认隐藏，悬停或键盘聚焦时出现，避免列表常态过于拥挤 */
+.doc-item-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.doc-item:hover .doc-item-delete,
+.doc-item:focus-within .doc-item-delete {
+  opacity: 1;
 }
 .doc-item:hover {
   background: #f1f5f9;
@@ -450,6 +463,7 @@ mark.mask-kept.link-active {
 }
 .doc-item-name {
   overflow: hidden;
+  padding-right: 22px;
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;

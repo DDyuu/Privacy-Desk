@@ -208,6 +208,26 @@ export default function WorkbenchPage({
     }
   };
 
+  const handleDeleteDocument = async (doc: DocumentMeta) => {
+    try {
+      await api.documents.remove(doc.id);
+      if (selectedId === doc.id) {
+        setSelectedId(null);
+        setDetail(null);
+        setSpans([]);
+        setIgnoredKeys([]);
+        setMode(null);
+        clearMask();
+        setStage("detection");
+        autoDetectedRef.current.delete(doc.id);
+      }
+      await loadDocuments();
+      message.success(`已删除 ${doc.name}`);
+    } catch (exc) {
+      message.error(errorText(exc));
+    }
+  };
+
   const runDetect = async (docId: string): Promise<boolean> => {
     setDetecting(true);
     try {
@@ -468,6 +488,7 @@ export default function WorkbenchPage({
             maxDocs={maxDocs}
             clearing={clearing}
             onClear={() => void handleClearDocuments()}
+            onDelete={(doc) => void handleDeleteDocument(doc)}
             onSelect={setSelectedId}
           />
         </div>

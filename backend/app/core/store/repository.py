@@ -161,6 +161,14 @@ class Repository:
             row = conn.execute("SELECT COUNT(*) AS count FROM documents").fetchone()
         return int(row["count"])
 
+    def delete_document(self, doc_id: str) -> int:
+        """删除单份文档；版本、识别、脱敏、报告由外键级联删除。"""
+        with self._db.connect() as conn:
+            # batch_items.doc_id 没有外键，必须先置空，避免留下悬空引用
+            conn.execute("UPDATE batch_items SET doc_id=NULL WHERE doc_id=?", (doc_id,))
+            deleted = conn.execute("DELETE FROM documents WHERE id=?", (doc_id,)).rowcount
+        return int(deleted)
+
     def delete_all_documents(self) -> int:
         """清空全部文档；版本、识别、脱敏、报告由外键级联删除。"""
         with self._db.connect() as conn:
