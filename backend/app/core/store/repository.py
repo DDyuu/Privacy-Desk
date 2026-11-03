@@ -169,6 +169,15 @@ class Repository:
             deleted = conn.execute("DELETE FROM documents").rowcount
         return int(deleted)
 
+    def clear_mask_outputs(self, doc_id: str) -> None:
+        """识别结果变化后作废旧的脱敏结果与报告，避免对比和导出使用过期数据。"""
+        with self._db.connect() as conn:
+            conn.execute("DELETE FROM reports WHERE doc_id=?", (doc_id,))
+            conn.execute(
+                "DELETE FROM doc_versions WHERE doc_id=? AND kind IN ('masked','applied','ignored')",
+                (doc_id,),
+            )
+
     def update_status(self, doc_id: str, status: str) -> None:
         with self._db.connect() as conn:
             conn.execute(

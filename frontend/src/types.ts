@@ -4,13 +4,15 @@ export type Level = "high" | "medium" | "low";
 export type Action = "mask" | "replace" | "fuzz" | "encrypt";
 
 export interface Span {
+  // 后端落库后的识别记录 ID；人工编辑/删除需要用它定位
+  id?: string;
   // 原文中的字符偏移，前端据此切片高亮（end 不含）
   start: number;
   end: number;
   type_code: string;
   text: string;
   confidence: number;
-  source: "rule" | "llm";
+  source: "rule" | "llm" | "manual";
   level: Level;
   /** 用户勾选忽略，不参与脱敏 */
   ignored?: boolean;

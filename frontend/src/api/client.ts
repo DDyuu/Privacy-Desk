@@ -131,6 +131,24 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ use_llm: useLlm }),
       }),
+    addDetection: (id: string, payload: { type_code: string; start: number; end: number }) =>
+      request<{ spans: Span[] }>(`/documents/${id}/detections`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    updateDetection: (
+      id: string,
+      detId: string,
+      payload: { type_code: string; start: number; end: number },
+    ) =>
+      request<{ spans: Span[] }>(`/documents/${id}/detections/${detId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    removeDetection: (id: string, detId: string) =>
+      request<{ spans: Span[] }>(`/documents/${id}/detections/${detId}`, {
+        method: "DELETE",
+      }),
     mask: (id: string, actions: MaskActions, verify = true, ignored: string[] = []) =>
       request<MaskResponse>(`/documents/${id}/mask`, {
         method: "POST",

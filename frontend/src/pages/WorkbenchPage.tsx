@@ -142,6 +142,72 @@ export default function WorkbenchPage({
     }
   };
 
+  const applyManualDetections = (rows: Span[]) => {
+    // 重新落库后 suggest 字段不再返回，尽量保留当前界面里已有的模型建议
+    const previous = new Map(spans.map((span) => [spanKey(span), span.suggest]));
+    const merged = rows.map((row) => {
+      const suggest = previous.get(spanKey(row));
+      return suggest && !row.suggest ? { ...row, suggest } : row;
+    });
+    setSpans(merged);
+    // 偏移变化后旧忽略键可能已失效，只保留仍然存在的片段
+    setIgnoredKeys((prev) => prev.filter((key) => merged.some((span) => spanKey(span) === key)));
+    setDetail((prev) =>
+      prev ? { ...prev, detections: merged, status: "detected" } : prev,
+    );
+    clearMask();
+    setStage("detection");
+  };
+
+  const handleCreateSpan = async (draft: {
+    type_code: string;
+    start: number;
+    end: number;
+  }): Promise<boolean> => {
+    if (!selectedId) return false;
+    try {
+      const result = await api.documents.addDetection(selectedId, draft);
+      applyManualDetections(result.spans);
+      void loadDocuments();
+      message.success("已新增敏感片段");
+      return true;
+    } catch (exc) {
+      message.error(errorText(exc));
+      return false;
+    }
+  };
+
+  const handleUpdateSpan = async (
+    detId: string,
+    draft: { type_code: string; start: number; end: number },
+  ): Promise<boolean> => {
+    if (!selectedId) return false;
+    try {
+      const result = await api.documents.updateDetection(selectedId, detId, draft);
+      applyManualDetections(result.spans);
+      void loadDocuments();
+      message.success("片段已更新");
+      return true;
+    } catch (exc) {
+      message.error(errorText(exc));
+      return false;
+    }
+  };
+
+  const handleDeleteSpan = async (detId: string): Promise<boolean> => {
+    if (!selectedId) return false;
+    try {
+      const result = await api.documents.removeDetection(selectedId, detId);
+      applyManualDetections(result.spans);
+      void loadDocuments();
+      message.success("片段已删除");
+      return true;
+    } catch (exc) {
+      message.error(errorText(exc));
+      return false;
+    }
+  };
+
   const runDetect = async (docId: string): Promise<boolean> => {
     setDetecting(true);
     try {
@@ -248,7 +314,14 @@ export default function WorkbenchPage({
     () => spans.filter((span) => span.source === "rule").length,
     [spans],
   );
-  const llmCount = spans.length - ruleCount;
+  const llmCount = useMemo(
+    () => spans.filter((span) => span.source === "llm").length,
+    [spans],
+  );
+  const manualCount = useMemo(
+    () => spans.filter((span) => span.source === "manual").length,
+    [spans],
+  );
   const suggestIgnoreCount = useMemo(
     () => spans.filter((span) => span.suggest === "ignore").length,
     [spans],
@@ -375,6 +448,7 @@ export default function WorkbenchPage({
           <span>识别总数 {spans.length}</span>
           <span>规则 {ruleCount}</span>
           <span>LLM {llmCount}</span>
+          <span>手动 {manualCount}</span>
           <Tooltip title="大模型建议忽略（不脱敏）的片段数量">
             <span>建议忽略 {suggestIgnoreCount}</span>
           </Tooltip>
@@ -433,9 +507,13 @@ export default function WorkbenchPage({
               <DetectionTable
                 spans={spans}
                 byCode={byCode}
+                text={detail?.text ?? ""}
                 loading={detecting}
                 ignoredKeys={ignoredKeys}
                 onToggleIgnore={toggleIgnore}
+                onCreate={detail ? handleCreateSpan : undefined}
+                onUpdate={detail ? handleUpdateSpan : undefined}
+                onDelete={detail ? handleDeleteSpan : undefined}
               />
             </div>
 

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from app.core.detect.fusion import fuse
 from app.core.detect.rule_engine import RuleEngine, Span
-from app.core.ingest.registry import load_document
+from app.core.ingest.registry import export_document, load_document
 from app.core.mask.engine import MaskEngine
 from app.core.mask.verifier import Verifier
 from app.core.report.builder import build_json_report, build_pdf_report
@@ -111,6 +111,118 @@ def create_document_from_bytes(ctx: "AppContext", filename: str, raw: bytes) -> 
     ctx.repo.save_blob(doc_id, "source", source_bytes)
     ctx.repo.audit("document.create", {"doc_id": doc_id, "ext": ext, "size": len(raw)})
     return doc_id
+
+
+def build_masked_export(ctx: "AppContext", doc_id: str) -> tuple[str, bytes]:
+    """按原格式生成脱敏文件；单文档导出与批量 ZIP 共用同一套格式分支。"""
+    document = ctx.repo.get_document(doc_id)
+    if document["status"] in {"uploaded", "detected"}:
+        raise ValueError("尚未完成有效脱敏，禁止导出")
+    ext = document["ext"]
+    masked = ctx.repo.get_text(doc_id, "masked")
+    try:
+        applied = json.loads(ctx.repo.get_text(doc_id, "applied"))
+    except KeyError:
+        applied = None
+    name = f"{Path(document['name']).stem}_masked.{ext}"
+    # 临时目录只存活到字节读回，数据目录与导出目录都不会留下明文副本
+    with tempfile.TemporaryDirectory() as temp_dir:
+        workdir = Path(temp_dir)
+        source = workdir / f"source.{ext}"
+        source.write_bytes(ctx.repo.get_blob(doc_id, "source"))
+        target = workdir / f"masked.{ext}"
+        model = load_document(source, ext)
+        export_document(model, masked, target, ext, applied=applied)
+        return name, target.read_bytes()
+
+
+MAX_MANUAL_SPAN_LEN = 500
+
+
+def _persist_manual_spans(
+    ctx: "AppContext", doc_id: str, spans: list[Span], action: str, detail: dict
+) -> list[dict]:
+    version_id = ctx.repo.latest_version_id(doc_id, "original")
+    ctx.repo.save_detections(doc_id, version_id, spans)
+    # 识别结果变了，旧的脱敏文本、偏移映射与报告全部作废
+    ctx.repo.clear_mask_outputs(doc_id)
+    ctx.repo.update_status(doc_id, "detected")
+    ctx.repo.audit(action, detail)
+    return ctx.repo.get_detections(doc_id)
+
+
+def save_manual_span(
+    ctx: "AppContext",
+    doc_id: str,
+    type_code: str,
+    start: int,
+    end: int,
+    det_id: str | None = None,
+) -> list[dict]:
+    """新增或修改人工标记；修改时以原值为准重新计算文本与等级。"""
+    text = ctx.repo.get_text(doc_id, "original")
+    rows = ctx.repo.get_detections(doc_id)
+    if det_id is not None:
+        remaining = [row for row in rows if row["id"] != det_id]
+        if len(remaining) == len(rows):
+            raise KeyError(det_id)
+    else:
+        remaining = rows
+    try:
+        definition = ctx.types.get(type_code)
+    except KeyError as exc:
+        raise ValueError(f"未知隐私类型：{type_code}") from exc
+    if not definition.enabled:
+        raise ValueError(f"类型已禁用：{type_code}")
+    if not (0 <= start < end <= len(text)):
+        raise ValueError("片段位置超出原文范围")
+    fragment = text[start:end]
+    if not fragment.strip():
+        raise ValueError("片段不能为空")
+    if len(fragment) > MAX_MANUAL_SPAN_LEN:
+        raise ValueError(f"单个人工片段不能超过 {MAX_MANUAL_SPAN_LEN} 个字符")
+    for row in remaining:
+        if start < row["end"] and row["start"] < end:
+            raise ValueError("与已有识别结果重叠，请先调整或删除重叠片段")
+    spans = _spans_from_rows(remaining)
+    spans.append(
+        Span(
+            start,
+            end,
+            type_code,
+            fragment,
+            1.0,
+            "manual",
+            definition.level,
+        )
+    )
+    spans.sort(key=lambda item: item.start)
+    return _persist_manual_spans(
+        ctx,
+        doc_id,
+        spans,
+        "document.span.update" if det_id else "document.span.add",
+        {
+            "doc_id": doc_id,
+            "type_code": type_code,
+            "start": start,
+            "end": end,
+        },
+    )
+
+
+def delete_manual_span(ctx: "AppContext", doc_id: str, det_id: str) -> list[dict]:
+    rows = ctx.repo.get_detections(doc_id)
+    remaining = [row for row in rows if row["id"] != det_id]
+    if len(remaining) == len(rows):
+        raise KeyError(det_id)
+    return _persist_manual_spans(
+        ctx,
+        doc_id,
+        _spans_from_rows(remaining),
+        "document.span.delete",
+        {"doc_id": doc_id, "detection_id": det_id},
+    )
 
 
 def _spans_from_rows(rows: list[dict]) -> list[Span]:

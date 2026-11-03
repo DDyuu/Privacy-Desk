@@ -1,27 +1,26 @@
 """文档接口：上传、识别、脱敏、对比、导出与 ENC 令牌解密。"""
 
-import json
-import shutil
-import tempfile
-from pathlib import Path
+import mimetypes
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from pydantic import BaseModel
-from starlette.background import BackgroundTask
 
 from app.api.deps import get_context, require_unlocked, verify_password
 from app.context import AppContext
 from app.core import pipeline
-from app.core.ingest.docx_loader import load_docx
-from app.core.ingest.registry import export_document
-from app.core.ingest.writer import write_pdf
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
 class DetectIn(BaseModel):
     use_llm: bool = True
+
+
+class SpanEditIn(BaseModel):
+    type_code: str
+    start: int
+    end: int
 
 
 class MaskIn(BaseModel):
@@ -111,11 +110,72 @@ def detect(
         result = pipeline.detect_document(ctx, doc_id, payload.use_llm)
     except KeyError as exc:
         raise _not_found() from exc
+    # 把落库后生成的 detection id 一并带回，前端才能编辑/删除单条结果；
+    # suggest 只存在于本次识别结果里，所以不能直接用 get_detections 覆盖
+    stored = ctx.repo.get_detections(doc_id)
+    ids = {
+        (row["start"], row["end"], row["type_code"]): row["id"] for row in stored
+    }
+    spans = []
+    for span in result["spans"]:
+        item = span.to_dict()
+        item["id"] = ids.get((span.start, span.end, span.type_code))
+        spans.append(item)
     return {
-        "spans": [span.to_dict() for span in result["spans"]],
+        "spans": spans,
         "mode": result["mode"],
         "text_length": result["text_length"],
     }
+
+
+@router.post("/{doc_id}/detections")
+def add_detection(
+    doc_id: str, payload: SpanEditIn, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """人工补标：把原文指定区间标记为某个隐私类型。"""
+    require_unlocked(ctx)
+    try:
+        spans = pipeline.save_manual_span(
+            ctx, doc_id, payload.type_code, payload.start, payload.end
+        )
+    except KeyError as exc:
+        raise _not_found() from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"spans": spans}
+
+
+@router.patch("/{doc_id}/detections/{det_id}")
+def update_detection(
+    doc_id: str,
+    det_id: str,
+    payload: SpanEditIn,
+    ctx: AppContext = Depends(get_context),
+) -> dict:
+    """改标：调整已有片段的类型或起止位置。"""
+    require_unlocked(ctx)
+    try:
+        spans = pipeline.save_manual_span(
+            ctx, doc_id, payload.type_code, payload.start, payload.end, det_id=det_id
+        )
+    except KeyError as exc:
+        raise HTTPException(404, "识别结果不存在") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"spans": spans}
+
+
+@router.delete("/{doc_id}/detections/{det_id}")
+def delete_detection(
+    doc_id: str, det_id: str, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """删除误检片段。"""
+    require_unlocked(ctx)
+    try:
+        spans = pipeline.delete_manual_span(ctx, doc_id, det_id)
+    except KeyError as exc:
+        raise HTTPException(404, "识别结果不存在") from exc
+    return {"spans": spans}
 
 
 @router.post("/{doc_id}/mask")
@@ -207,33 +267,19 @@ def export(
                 },
             )
         # 脱敏文本里只剩掩码或 ENC 令牌，不含原文，因此导出掩码文件不再二次验密
-        if document["status"] in {"uploaded", "detected"}:
-            raise HTTPException(409, "尚未完成有效脱敏，禁止导出")
         if fmt not in {"auto", document["ext"]}:
             raise HTTPException(400, "仅支持按原格式导出")
-        masked = ctx.repo.get_text(doc_id, "masked")
-        ext = document["ext"] if fmt == "auto" else fmt
-        # 导出文件放独立临时目录：不在数据目录留下明文副本，
-        # 也不与并发导出互相覆盖。
-        workdir = Path(tempfile.mkdtemp())
-        target = workdir / f"masked.{ext}"
-        if ext == "docx":
-            source_path = workdir / "source.docx"
-            source_path.write_bytes(ctx.repo.get_blob(doc_id, "source"))
-            try:
-                applied = json.loads(ctx.repo.get_text(doc_id, "applied"))
-            except KeyError:
-                applied = None
-            export_document(load_docx(source_path), masked, target, "docx", applied=applied)
-        elif ext == "pdf":
-            write_pdf(masked, target)
-        else:
-            target.write_text(masked, encoding="utf-8")
-        return FileResponse(
-            target,
-            filename=f"masked.{ext}",
-            # 响应体发送完后才删临时目录，避免文件还在传输时就被清理
-            background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+        try:
+            _, payload = pipeline.build_masked_export(ctx, doc_id)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        media_type = mimetypes.guess_type(f"masked.{document['ext']}")[0] or "application/octet-stream"
+        return Response(
+            payload,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="masked.{document["ext"]}"'
+            },
         )
     except KeyError as exc:
         raise HTTPException(404, "文档或导出结果不存在") from exc

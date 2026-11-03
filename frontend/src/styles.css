@@ -399,6 +399,17 @@ mark.mask-kept.link-active {
   gap: 8px;
   margin-bottom: 10px;
 }
+/* 人工补标弹窗中的原文片段预览 */
+.span-preview {
+  margin-top: 4px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #fafafa;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 .list-count {
   color: var(--muted);
   font-size: 12px;

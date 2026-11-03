@@ -152,6 +152,79 @@ def test_clear_documents_removes_history(unlocked_client):
         ctx.repo.get_text(doc_id, "original")
 
 
+def test_manual_span_crud_invalidates_masked_result(unlocked_client):
+    client = unlocked_client
+    text = "订单 A12345，电话 13800138000。"
+    upload = client.post(
+        "/api/v1/documents",
+        files={"file": ("manual.txt", text.encode("utf-8"), "text/plain")},
+    )
+    doc_id = upload.json()["id"]
+    detected = client.post(f"/api/v1/documents/{doc_id}/detect", json={"use_llm": False})
+    assert detected.status_code == 200
+    assert all("id" in span for span in detected.json()["spans"])
+
+    start = text.index("A12345")
+    end = start + len("A12345")
+    added = client.post(
+        f"/api/v1/documents/{doc_id}/detections",
+        json={"type_code": "EMPLOYEE_ID", "start": start, "end": end},
+    )
+    assert added.status_code == 200
+    manual = [
+        span for span in added.json()["spans"] if span["type_code"] == "EMPLOYEE_ID"
+    ]
+    assert len(manual) == 1
+    assert manual[0]["source"] == "manual"
+    assert manual[0]["confidence"] == 1.0
+    assert manual[0]["text"] == "A12345"
+
+    masked = client.post(
+        f"/api/v1/documents/{doc_id}/mask", json={"actions": {}, "verify": True}
+    )
+    assert masked.status_code == 200
+    assert "A12345" not in masked.json()["masked_text"]
+
+    updated = client.patch(
+        f"/api/v1/documents/{doc_id}/detections/{manual[0]['id']}",
+        json={"type_code": "SUSPECTED", "start": start, "end": end},
+    )
+    assert updated.status_code == 200
+    assert client.get(f"/api/v1/documents/{doc_id}").json()["status"] == "detected"
+    # 识别结果变化后旧脱敏结果作废，未重新脱敏前禁止导出
+    assert (
+        client.get(
+            f"/api/v1/documents/{doc_id}/export", params={"kind": "masked", "fmt": "txt"}
+        ).status_code
+        == 409
+    )
+
+    patched = [span for span in updated.json()["spans"] if span["type_code"] == "SUSPECTED"]
+    removed = client.delete(
+        f"/api/v1/documents/{doc_id}/detections/{patched[0]['id']}"
+    )
+    assert removed.status_code == 200
+    assert all(span["text"] != "A12345" for span in removed.json()["spans"])
+
+
+def test_manual_span_rejects_overlap(unlocked_client):
+    client = unlocked_client
+    text = "电话13800138000"
+    doc_id = client.post(
+        "/api/v1/documents",
+        files={"file": ("overlap.txt", text.encode("utf-8"), "text/plain")},
+    ).json()["id"]
+    client.post(f"/api/v1/documents/{doc_id}/detect", json={"use_llm": False})
+    detected = client.get(f"/api/v1/documents/{doc_id}").json()["detections"]
+    phone = next(item for item in detected if item["type_code"] == "PHONE_CN")
+    overlap = client.post(
+        f"/api/v1/documents/{doc_id}/detections",
+        json={"type_code": "SUSPECTED", "start": phone["start"], "end": phone["end"] - 1},
+    )
+    assert overlap.status_code == 400
+    assert "重叠" in overlap.json()["detail"]
+
+
 def test_document_limit_rejects_upload(tmp_path):
     app = create_app(Settings(data_dir=tmp_path, llm_api_key=None, max_docs=1))
     client = TestClient(app)
