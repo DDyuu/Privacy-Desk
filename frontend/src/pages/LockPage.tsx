@@ -1,6 +1,6 @@
 // 锁屏页：未初始化时引导设置主密码，已初始化时校验主密码解锁，成功后由上层切换到工作台
 import { useState } from "react";
-import { LockOutlined } from "@ant-design/icons";
+import { HddOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Alert, App as AntApp, Button, Card, Form, Input, Modal, Typography } from "antd";
 import type { SessionStatus } from "../types";
 
@@ -74,7 +74,7 @@ export default function LockPage({
       {/* 窗口模式：锁屏层铺满整个窗口，卡片居中；解锁成功后由上层替换为工作台 */}
       <Card className="lock-card">
         <div className="lock-brand">
-          <div className="lock-brand-icon">
+          <div className="lock-brand-icon" aria-hidden="true">
             <LockOutlined />
           </div>
           <div>
@@ -86,11 +86,21 @@ export default function LockPage({
         <Typography.Title level={4} style={{ marginTop: 0, marginBottom: 6 }}>
           {initialized ? "解锁工作台" : "设置主密码"}
         </Typography.Title>
-        <Typography.Paragraph type="secondary" style={{ fontSize: 13, lineHeight: 1.8 }}>
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12.5, lineHeight: 1.8 }}>
           {initialized
             ? "请输入主密码以解密本地文档与类型配置。"
             : "主密码用于加密本地文档与配置；密码不存储，遗失将无法解密历史数据。"}
         </Typography.Paragraph>
+        <div className="lock-badges">
+          <span>
+            <SafetyCertificateOutlined aria-hidden="true" />
+            AES-256-GCM 加密
+          </span>
+          <span>
+            <HddOutlined aria-hidden="true" />
+            仅存本机
+          </span>
+        </div>
 
         {reason ? (
           <Alert type="warning" showIcon message={reason} style={{ marginBottom: 16 }} />

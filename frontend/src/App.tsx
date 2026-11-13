@@ -1,5 +1,6 @@
 // 应用主状态机：boot（探测后端）→ lock（初始化/解锁）→ app（工作台），并驱动 Electron 窗口尺寸切换。
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SafetyCertificateOutlined } from "@ant-design/icons";
 import { Alert, App as AntApp, Button, Card, Spin, Typography } from "antd";
 import AppLayout, { type PageKey } from "./components/AppLayout";
 import TitleBar from "./components/TitleBar";
@@ -148,9 +149,18 @@ export default function App() {
   if (view === "boot" || !session.status) {
     return (
       <div className="boot-screen">
+        <div className="boot-brand">
+          <div className="boot-mark" aria-hidden="true">
+            <SafetyCertificateOutlined />
+          </div>
+          <div className="boot-title">
+            隐盾<span>PRIVACY DESK</span>
+          </div>
+          <div className="boot-sub">本地隐私脱敏工作台</div>
+        </div>
         {/* 后端未就绪时给出可重试的错误卡片，而不是让用户空白等待 */}
         {session.error ? (
-          <Card style={{ width: 440 }}>
+          <Card className="boot-error">
             <Alert
               type="error"
               showIcon
@@ -166,10 +176,10 @@ export default function App() {
             </Button>
           </Card>
         ) : (
-          <>
-            <Spin size="large" />
+          <div className="boot-status">
+            <Spin size="small" />
             <Typography.Text type="secondary">正在连接本地服务…</Typography.Text>
-          </>
+          </div>
         )}
       </div>
     );

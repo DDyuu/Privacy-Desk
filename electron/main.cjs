@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme } = require("electron");
 const { spawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
@@ -17,10 +17,11 @@ const DESIGN_WIDTH = 1440;
 const DESIGN_HEIGHT = 960;
 const TITLEBAR_HEIGHT = 36;
 const WINDOW_FADE_MS = 180;
-const LOCK_WIDTH = 460;
-const LOCK_HEIGHT = 460;
-const LOCK_MIN_WIDTH = 440;
-const LOCK_MIN_HEIGHT = 440;
+// 锁屏窗口按新版卡片内容放宽，避免表单与安全标识在 460px 高度内拥挤
+const LOCK_WIDTH = 480;
+const LOCK_HEIGHT = 560;
+const LOCK_MIN_WIDTH = 460;
+const LOCK_MIN_HEIGHT = 520;
 
 let mainWindow = null;
 let windowMode = "lock";
@@ -307,12 +308,13 @@ function createWindow(port, token) {
     minWidth: LOCK_MIN_WIDTH,
     minHeight: LOCK_MIN_HEIGHT,
     show: false,
-    backgroundColor: "#f5f7fa",
+    // 与前端深色主题保持一致，避免加载瞬间闪白
+    backgroundColor: "#080E1A",
     // 隐藏系统标题栏，窗口控制按钮以覆盖层形式保留在右上角
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: "#ffffff",
-      symbolColor: "#334155",
+      color: "#0A1120",
+      symbolColor: "#A3B1C6",
       height: TITLEBAR_HEIGHT,
     },
     webPreferences: {
@@ -436,6 +438,8 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    // 强制深色：系统原生对话框、右键菜单与窗口按钮与新主题保持一致
+    nativeTheme.themeSource = "dark";
     // 去掉 Windows 默认菜单栏（文件 / 编辑 / 视图 / 窗口 / 帮助）
     Menu.setApplicationMenu(null);
     // 渲染进程切到工作台/锁屏时，同步切换窗口尺寸

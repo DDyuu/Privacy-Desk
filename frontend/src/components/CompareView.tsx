@@ -1,6 +1,6 @@
 // 脱敏对比：左侧原文按敏感等级高亮，右侧脱敏文本对替换位置着色。
 import { useState, type ReactNode } from "react";
-import { Alert, Card } from "antd";
+import { Card } from "antd";
 import type { AppliedItem, Span } from "../types";
 
 // 原文与替换串共用的配对键：同一片段的左右两栏高亮靠它关联
@@ -186,12 +186,17 @@ export default function CompareView({
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const body = (
     <>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 12 }}
-        message="蓝色标记为敏感片段；悬停任意一侧，两侧对应内容会同时变红"
-      />
+      <div className="compare-legend">
+        <span className="legend-item">
+          <i className="dot hit" aria-hidden="true" />
+          敏感片段
+        </span>
+        <span className="legend-item">
+          <i className="dot kept" aria-hidden="true" />
+          识别未脱敏
+        </span>
+        <span className="legend-hint">悬停任意一侧，两侧对应内容同步高亮</span>
+      </div>
       <div className="compare-grid">
         <div className="compare-col">
           <div className="compare-title">原文</div>

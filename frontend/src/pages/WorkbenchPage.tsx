@@ -444,7 +444,7 @@ export default function WorkbenchPage({
 
   return (
     <div className="workbench">
-      <Card size="small" bodyStyle={{ padding: 12 }}>
+      <Card size="small" className="workbench-topbar" bodyStyle={{ padding: 12 }}>
         <div className="workbench-toolbar-row">
           <Space size={8} wrap>
             <Typography.Text strong>{detail?.name ?? "未选择文档"}</Typography.Text>
@@ -465,14 +465,23 @@ export default function WorkbenchPage({
           </Space>
         </div>
         <div className="stat-bar">
-          <span>识别总数 {spans.length}</span>
-          <span>规则 {ruleCount}</span>
-          <span>LLM {llmCount}</span>
-          <span>手动 {manualCount}</span>
+          <span className="stat accent">
+            <b>{spans.length}</b>识别总数
+          </span>
+          <span className="stat">
+            <b>{ruleCount}</b>规则
+          </span>
+          <span className="stat">
+            <b>{llmCount}</b>LLM
+          </span>
+          <span className="stat">
+            <b>{manualCount}</b>手动
+          </span>
           <Tooltip title="大模型建议忽略（不脱敏）的片段数量">
-            <span>建议忽略 {suggestIgnoreCount}</span>
+            <span className="stat">
+              <b>{suggestIgnoreCount}</b>建议忽略
+            </span>
           </Tooltip>
-          <span>当前模式 {MODE_META[currentMode].label}</span>
         </div>
       </Card>
 

@@ -148,7 +148,7 @@ export default function MaskPanel({
         const definition = byCode[code];
         const row = rows[code] ?? defaultRow(definition);
         return (
-          <div className="mask-row" key={code}>
+          <div className={`mask-row level-${definition?.level ?? "medium"}`} key={code}>
             <div className="mask-row-head">
               <span className="mask-row-name">{definition?.name ?? code}</span>
               {/* 高敏类型用红色标签提示风险，其余保持默认色 */}
