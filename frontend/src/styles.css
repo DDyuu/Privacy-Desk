@@ -1057,6 +1057,9 @@ mark.mask-replacement {
   background: rgba(34, 197, 94, 0.18);
   color: #a7f3c9;
   box-shadow: inset 0 -1px 0 rgba(34, 197, 94, 0.4);
+  /* 等宽星号在 optimizeLegibility 下会逐字吸附像素格，整排看起来高低起伏；
+     掩码区单独按几何精度排字，保证每个星号形状与位置一致 */
+  text-rendering: geometricPrecision;
 }
 /* 已识别但未脱敏的片段：虚线提示“仍是明文” */
 mark.mask-kept {
