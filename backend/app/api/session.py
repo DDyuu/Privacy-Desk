@@ -34,10 +34,20 @@ def _meta_set(ctx: AppContext, key: str, value: bytes) -> None:
 
 
 def _status(ctx: AppContext) -> dict:
+    mode = ctx.llm_service.mode()
+    config = ctx.llm_service.config()
+    # 顶栏展示实际调用的模型名：在线取 base_url 对应的 model，本地取 ollama_model
+    if mode == "online":
+        llm_model = str(config.get("model") or "")
+    elif mode == "ollama":
+        llm_model = str(config.get("ollama_model") or "")
+    else:
+        llm_model = ""
     return {
         "initialized": _meta_get(ctx, "salt") is not None,
         "unlocked": ctx.vault.unlocked,
-        "llm_mode": ctx.llm_service.mode(),
+        "llm_mode": mode,
+        "llm_model": llm_model,
         "max_docs": ctx.settings.max_docs,
     }
 

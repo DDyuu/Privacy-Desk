@@ -151,6 +151,25 @@ body {
   background: var(--brand);
   box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
 }
+/* 模式色：在线绿、本地蓝、规则橙，与工作台模式标签保持一致 */
+.titlebar-chip.ollama i {
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+.titlebar-chip.rules i {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
+}
+/* 模型名用等宽字体，避免长名字挤压标题栏 */
+.titlebar-model {
+  max-width: 180px;
+  overflow: hidden;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
 
 .app-shell {
   height: 100vh;
@@ -536,9 +555,19 @@ body {
   font-size: 11px;
   line-height: 1.8;
 }
-.lock-card .ant-input,
+.lock-card .ant-input {
+  height: 38px;
+}
+/* Input.Password 的外层容器：高度固定后必须清掉上下内边距，
+   否则内部输入框会连同内边距一起被撑高，占位文字看起来偏上/偏下 */
 .lock-card .ant-input-affix-wrapper {
   height: 38px;
+  align-items: center;
+  padding-block: 0;
+}
+.lock-card .ant-input-affix-wrapper > .ant-input {
+  height: 100%;
+  padding-block: 0;
 }
 .lock-card .ant-btn-lg {
   height: 42px;

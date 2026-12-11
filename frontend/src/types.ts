@@ -70,6 +70,8 @@ export interface SessionStatus {
   initialized: boolean;
   unlocked: boolean;
   llm_mode: "online" | "ollama" | "rules";
+  /** 当前模式实际使用的模型名，规则模式为空 */
+  llm_model?: string;
   max_docs?: number;
 }
 

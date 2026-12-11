@@ -201,7 +201,7 @@ export default function App() {
   return (
     <>
       {/* 标题栏常驻窗口顶部，为系统绘制的窗口按钮留出覆盖层高度 */}
-      <TitleBar />
+      <TitleBar status={session.status} />
       <AppLayout
         status={session.status}
         page={page}
